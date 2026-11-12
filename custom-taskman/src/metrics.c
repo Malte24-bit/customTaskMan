@@ -25,11 +25,18 @@ int system_ram_info(void)  {
     return 0;
 }
 
+
 static ULONGLONG FileTimeToInt64(FILETIME ft) {
     return ((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
 }
 
-float system_cpu_info() {
+typedef enum {
+    SYS_OK          = 0,
+    SYS_ERR_API     = 1,   // GetSystemTimes failed
+    SYS_ERR_TOT_DEL = 2
+} sys_err_t;
+
+sys_err_t system_cpu_info(float* outPct) {
     static ULONGLONG prevTotal = 0, prevIdle = 0;
     FILETIME idle, kernel, user;
     
@@ -44,10 +51,12 @@ float system_cpu_info() {
     prevTotal = totalTicks;
     prevIdle = idleTicks;
     
-    if (totalDelta == 0) return 0.0f;
-    
-    // Return 0.0 (idle) to 1.0 (full load)
-    return 1.0f - ((float)idleDelta / (float)totalDelta);
+    if (totalDelta == 0) {
+        return SYS_ERR_TOT_DEL;
+    }
+
+    *outPct = 1.0f - (float)idleDelta / (float)totalDelta;
+    return SYS_OK;
 }
 /*
 #todo 
@@ -82,8 +91,10 @@ int main(void) {
     printf("Minimum application address: %p\n", si.lpMinimumApplicationAddress);
     printf("Maximum application address: %p\n", si.lpMaximumApplicationAddress);
 
-    float cpu_data = system_cpu_info();
-    printf("CPU Utilization: %f\n", cpu_data);  
+    float pct;
+    system_cpu_info(&pct);
+
+    printf("%f\n", pct);
 
     return 0;
 }
