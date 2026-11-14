@@ -1,70 +1,155 @@
-#include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <windows.h>
+#include <sysinfoapi.h>
 
-// Helper to convert FILETIME to unsigned long long
-static unsigned long long FileTimeToInt64(const FILETIME *ft) {
-    ULARGE_INTEGER u;
-    u.LowPart = ft->dwLowDateTime;
-    u.HighPart = ft->dwHighDateTime;
-    return u.QuadPart;
-}
+#define MB (1024 * 1024)
+#define GB (1024 * 1024 * 1024)
+#define STATUS_SUCCESS ((NTSTATUS)0)
 
 typedef enum {
-    CUSTASMAN_OK            = 0,
-    CUSTASMAN_ALLOC     = 1,
-    CUSTASMAN_INVALID   = 2,
-    CUSTASMAN_RANGE     = 3,
-    CUSTASMAN_IO        = 4,
-    CUSTASMAN_MAX       = 100
-} mylib_err_t;   
+    SYS_OK          = 0,
+    SYS_ERR_API     = 1,
+    SYS_ERR_FAILED_RETRIEVAL_OF_DATA = 2
+} sys_err_t;
 
-// Returns CPU usage as a float (0.0 to 1.0)
-// Must be called at regular intervals (e.g., 1 second apart)
-float GetCPUUsage() {
-    static ULONGLONG prevIdle = 0;
-    static ULONGLONG prevTotal = 0;
-    
-    FILETIME idleTime, kernelTime, userTime;
-    
-    // Get current system times
-    if (!GetSystemTimes(&idleTime, &kernelTime, &userTime)) {
-        return -1.0f; // API call failed
-    }
-    
-    ULONGLONG idle = FileTimeToInt64(&idleTime);
-    ULONGLONG total = FileTimeToInt64(&kernelTime) + FileTimeToInt64(&userTime);
-    
-    if (prevIdle == 0 && prevTotal == 0) {
-        // First call: just initialize previous values
-        prevIdle = idle;
-        prevTotal = total;
-        return 0.0f;
-    }
-    
-    // Calculate differences
-    ULONGLONG idleDiff = idle - prevIdle;
-    ULONGLONG totalDiff = total - prevTotal;
-    
-    // Update previous values
-    prevIdle = idle;
-    prevTotal = total;
-    
-    // Calculate percentage: (Total Time - Idle Time) / Total Time
-    if (totalDiff == 0) return 0.0f;
-    
-    return 1.0f - ((float)idleDiff / totalDiff);
+#define SystemProcessorPerformanceInformation 8
+
+typedef struct _SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION {
+    LARGE_INTEGER IdleTime;
+    LARGE_INTEGER KernelTime;
+    LARGE_INTEGER UserTime;
+    LARGE_INTEGER DpcTime;
+    LARGE_INTEGER InterruptTime;
+    ULONG         InterruptCount;
+} SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION;
+
+typedef NTSTATUS (NTAPI *PFN_NtQuerySystemInformation)(
+    ULONG SystemInformationClass,
+    PVOID SystemInformation,
+    ULONG SystemInformationLength,
+    PULONG ReturnLength
+);
+
+static PFN_NtQuerySystemInformation pNtQuerySystemInformation = NULL;
+
+static void init_nt(void) {
+    pNtQuerySystemInformation = (PFN_NtQuerySystemInformation)
+        GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQuerySystemInformation");
 }
 
-int main() {
-    for (int i = 0; i < 5; i++) {
-        Sleep(1000); // Wait 1 second between samples
-        float usage = GetCPUUsage();
-        if (usage >= 0) {
-            printf("CPU Usage: %.2f%%\n", usage * 100.0f);
-        }
-        else    {
-            return 
+MEMORYSTATUSEX ram_system_info(void) {
+    MEMORYSTATUSEX memInfo;
+    memInfo.dwLength = sizeof(memInfo);
+
+    if (!GlobalMemoryStatusEx(&memInfo)) {
+        printf("GlobalMemoryStatusEx failed: %lu\n", GetLastError());
+        exit(SYS_ERR_API);
+    }
+    return memInfo;
+}
+
+int cpu_system_info(int *coreUsage, int maxCores) {
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    int nCores = (int)si.dwNumberOfProcessors;
+    if (nCores > maxCores)
+        nCores = maxCores;
+
+    SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION *spi =
+        malloc(sizeof(*spi) * nCores);
+    if (!spi)
+        return SYS_ERR_API;
+
+    NTSTATUS st = pNtQuerySystemInformation(SystemProcessorPerformanceInformation,
+                                  spi, sizeof(*spi) * nCores, NULL);
+    if (st != STATUS_SUCCESS) {
+        free(spi);
+        return SYS_ERR_API;
+    }
+
+    static ULONGLONG prevCoreTotal[64] = {0}, prevCoreIdle[64] = {0};
+
+    ULONGLONG totalTime = 0, idleTime = 0;
+    for (int i = 0; i < nCores; i++) {
+        ULONGLONG t  = (ULONGLONG)spi[i].KernelTime.QuadPart + (ULONGLONG)spi[i].UserTime.QuadPart;
+        ULONGLONG id = (ULONGLONG)spi[i].IdleTime.QuadPart;
+        totalTime += t;
+        idleTime  += id;
+
+        if (prevCoreTotal[i] == 0) {
+            prevCoreTotal[i] = t;
+            prevCoreIdle[i]  = id;
+            coreUsage[i] = 0;
+        } else {
+            ULONGLONG dT = t - prevCoreTotal[i];
+            ULONGLONG dI = id - prevCoreIdle[i];
+            prevCoreTotal[i] = t;
+            prevCoreIdle[i]  = id;
+            coreUsage[i] = (dT == 0) ? 0 : (int)(100.0f * (1.0f - (float)dI / (float)dT));
         }
     }
+    free(spi);
+
+    static ULONGLONG prevTotal = 0, prevIdle = 0;
+
+    if (prevTotal == 0) {
+        prevTotal = totalTime;
+        prevIdle  = idleTime;
+        return SYS_OK;
+    }
+
+    ULONGLONG totalDelta = totalTime - prevTotal;
+    ULONGLONG idleDelta  = idleTime  - prevIdle;
+
+    prevTotal = totalTime;
+    prevIdle  = idleTime;
+
+    if (totalDelta == 0)
+        return SYS_OK;
+
+    return (int)(100.0f * (1.0f - (float)idleDelta / (float)totalDelta));
+}
+
+int main(void) {
+    init_nt();
+    if (!pNtQuerySystemInformation) {
+        printf("Failed to resolve NtQuerySystemInformation\n");
+        return SYS_ERR_API;
+    }
+
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    int nCores = (int)si.dwNumberOfProcessors;
+
+    int *coreUsage = malloc(sizeof(int) * nCores);
+    if (!coreUsage)
+        return SYS_ERR_API;
+
+    while (true) {
+        MEMORYSTATUSEX mem = ram_system_info();
+
+        printf("Total Physical Memory: %llu GB\n", mem.ullTotalPhys / GB);
+        printf("Available Physical Memory: %llu GB\n", mem.ullAvailPhys / GB);
+        printf("Total Page File: %llu GB\n", mem.ullTotalPageFile / GB);
+        printf("Available Page File: %llu GB\n", mem.ullAvailPageFile / GB);
+        printf("Total Virtual Memory: %llu GB\n", mem.ullTotalVirtual / GB);
+        printf("Available Virtual Memory: %llu GB\n", mem.ullAvailVirtual / GB);
+        printf("Available Extended Virtual Memory: %llu GB\n", mem.ullAvailExtendedVirtual / GB);
+
+        int overall = cpu_system_info(coreUsage, nCores);  // ← in die Schleife
+
+        if (overall >= 0) {
+            printf("CPU Usage (overall): %d%%\n", overall);
+            for (int i = 0; i < nCores; i++)
+                printf("  Core %d: %d%%\n", i, coreUsage[i]);
+        } else {
+            printf("Failed to retrieve CPU usage.\n");
+        }
+
+        Sleep(1000);
+    }
+
+    // free(coreUsage);  ← unerreichbar (while(true)), egal
     return 0;
 }   
