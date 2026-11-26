@@ -172,3 +172,28 @@ cleanup:
         PdhCloseQuery (hQuery);
 }
 ```
+
+
+D3DKMTQueryAdapterInfo – GPU-Eigenschaften abfragen
+Die Funktion D3DKMTQueryAdapterInfo (aus gdi32.dll) nimmt eine D3DKMT_QUERYADAPTERINFO-Struktur entgegen:
+
+Feld	Richtung	Zweck
+hAdapter	in	Adapter-Handle (aus D3DKMTOpenAdapterFromDevicename)
+Type	in	KMTQUERYADAPTERINFOTYPE – bestimmt, was abgefragt wird
+pPrivateDriverData	in/out	Zeiger auf den Ziel-Buffer, dessen Layout vom Type abhängt
+PrivateDriverDataSize	in/out	Größe des Buffers in Bytes
+
+Rückgabe: NTSTATUS (STATUS_SUCCESS bei Erfolg).
+
+Relevante Type-Werte und ihre Ergebnis-Strukturen
+Type	Ergebnis-Struktur	Liefert
+KMTQAITYPE_GETSEGMENTSIZE	D3DKMT_SEGMENTSIZEINFO	VRAM-Größen: DedicatedVideoMemorySize, DedicatedSystemMemorySize, SharedSystemMemorySize (alle in Bytes)
+KMTQAITYPE_ADAPTERADDRESS	D3DKMT_ADAPTERADDRESS	PCIe-Adresse: BusNumber, DeviceNumber, FunctionNumber
+KMTQAITYPE_ADAPTERREGISTRYINFO	D3DKMT_ADAPTERREGISTRYINFO	Registry-Strings (je MAX_PATH WCHAR): AdapterString (z. ⁠ B. „NVIDIA GeForce RTX 4090"), BiosString, DacType, ChipType
+KMTQAITYPE_ADAPTERTYPE	D3DKMT_ADAPTERTYPE	Bitfelder: RenderSupported, DisplaySupported, HybridDiscrete, HybridIntegrated, ComputeOnly, Paravirtualized, …
+KMTQAITYPE_DRIVERVERSION	D3DKMT_DRIVERVERSION	Treiber-Versionsnummer (Major.Minor)
+KMTQAITYPE_UMD_DRIVER_VERSION	D3DKMT_UMDFILENAMEINFO	UMD-Treibername (Dateiname) und Version
+KMTQAITYPE_ADAPTERGUID	GUID (16 Bytes)	Eindeutige GUID des Adapters
+KMTQAITYPE_DRIVER_DESCRIPTION	D3DKMT_DRIVER_DESCRIPTION	Menschlesbarer Name des Adapters (neuer, Windows 11+)
+KMTQUITYPE_GPUVERSION	D3DKMT_GPUVERSION	GPU-Architektur-Version (neuer, Windows 11+)
+KMTQAITYPE_ADAPTERPERFDATA	D3DKMT_ADAPTER_PERFDATA	Performance-Daten pro Adapter (Intervalle)

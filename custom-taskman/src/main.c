@@ -2,6 +2,13 @@
 #include <stdlib.h>
 #include <windows.h>
 #include <sysinfoapi.h>
+#include <Windows.h>
+#include <d3dkmthk.h>
+#include <setupapi.h>
+#include <devguid.h>
+#include <Ntddvdeo.h>
+
+#pragma comment(lib, "setupapi.lib")
 
 #define MB (1024 * 1024)
 #define GB (1024 * 1024 * 1024)
@@ -10,7 +17,8 @@
 typedef enum {
     SYS_OK          = 0,
     SYS_ERR_API     = 1,
-    SYS_ERR_FAILED_RETRIEVAL_OF_DATA = 2
+    SYS_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
+    SYS_ERR_INVALID_VALUE = 3
 } sys_err_t;
 
 #define SystemProcessorPerformanceInformation 8
@@ -111,6 +119,49 @@ int cpu_system_info(int *coreUsage, int maxCores) {
     return (int)(100.0f * (1.0f - (float)idleDelta / (float)totalDelta));
 }
 
+int gpu_system_info(void) {
+    
+    HDEVINFO hDevInfo = SetupDiGetClassDevs(
+        &GUID_DEVINTERFACE_DISPLAY_ADAPTER, 
+        NULL, 
+        NULL, 
+        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+
+    if (hDevInfo == INVALID_HANDLE_VALUE)
+        return SYS_ERR_INVALID_VALUE;
+
+    SP_DEVICE_INTERFACE_DATA ifcData = {};
+    ifcData.cbSize = sizeof(SP_DEVICE_INTERFACE_DATA);
+
+    for (DWORD i = 0; SetupDiEnumDeviceInterfaces(hDevInfo, NULL,
+        &GUID_DEVINTERFACE_DISPLAY_ADAPTER, i, &ifcData); i++)
+    {
+        // 3a. Benötigte Buffer-Größe abfragen
+        DWORD requiredSize = 0;
+        SetupDiGetDeviceInterfaceDetail(hDevInfo, &ifcData,
+            NULL, 0, &requiredSize, NULL);
+
+        // 3b. DevicePath in Buffer laden
+        SP_DEVICE_INTERFACE_DETAIL_DATA* detail =
+            (SP_DEVICE_INTERFACE_DETAIL_DATA*)malloc(requiredSize);
+        detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA);
+
+        SetupDiGetDeviceInterfaceDetail(hDevInfo, &ifcData,
+            detail, requiredSize, NULL, NULL);
+
+        // 4. DevicePath verwenden (z. B. an D3DKMTOpenAdapterFromDevicename)
+        wprintf(L"GPU: %s\n", detail->DevicePath);
+
+        free(detail);
+    }
+
+    // 5. Handle freigeben
+    SetupDiDestroyDeviceInfoList(hDevInfo);
+}
+
+
+
+
 int main(void) {
     init_nt();
     if (!pNtQuerySystemInformation) {
@@ -126,7 +177,7 @@ int main(void) {
     if (!coreUsage)
         return SYS_ERR_API;
 
-    while (true) {
+    while ( 0 < 1) {
         MEMORYSTATUSEX mem = ram_system_info();
 
         printf("Total Physical Memory: %llu GB\n", mem.ullTotalPhys / GB);
@@ -137,7 +188,7 @@ int main(void) {
         printf("Available Virtual Memory: %llu GB\n", mem.ullAvailVirtual / GB);
         printf("Available Extended Virtual Memory: %llu GB\n", mem.ullAvailExtendedVirtual / GB);
 
-        int overall = cpu_system_info(coreUsage, nCores);  // ← in die Schleife
+        int overall = cpu_system_info(coreUsage, nCores);
 
         if (overall >= 0) {
             printf("CPU Usage (overall): %d%%\n", overall);
@@ -150,6 +201,7 @@ int main(void) {
         Sleep(1000);
     }
 
-    // free(coreUsage);  ← unerreichbar (while(true)), egal
+    // free(coreUsage); und return 0;  <- unerreichbar (while(true)), egal
+    free(coreUsage);
     return 0;
 }   
