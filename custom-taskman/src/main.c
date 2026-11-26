@@ -3,10 +3,7 @@
 #include <windows.h>
 #include <sysinfoapi.h>
 #include <Windows.h>
-#include <d3dkmthk.h>
-#include <setupapi.h>
-#include <devguid.h>
-#include <Ntddvdeo.h>
+#include "struct-def-d3dkmt.c"
 
 #pragma comment(lib, "setupapi.lib")
 
@@ -120,43 +117,41 @@ int cpu_system_info(int *coreUsage, int maxCores) {
 }
 
 int gpu_system_info(void) {
-    
-    HDEVINFO hDevInfo = SetupDiGetClassDevs(
-        &GUID_DEVINTERFACE_DISPLAY_ADAPTER, 
-        NULL, 
-        NULL, 
-        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    typedef NTSTATUS (WINAPI *PD3DKMTQueryStatistics)(const D3DKMT_QUERYSTATISTICS*);
+    HMODULE hGdi32 = GetModuleHandleW(L"gdi32.dll");
+    auto pQuery = (PD3DKMTQueryStatistics)GetProcAddress(hGdi32, "D3DKMTQueryStatistics");
+    if (!pQuery) return -1;
 
-    if (hDevInfo == INVALID_HANDLE_VALUE)
-        return SYS_ERR_INVALID_VALUE;
+    LUID luid = GetAdapterLuid();
 
-    SP_DEVICE_INTERFACE_DATA ifcData = {};
-    ifcData.cbSize = sizeof(SP_DEVICE_INTERFACE_DATA);
+    auto sampleNode = [&](ULONG nodeId) -> ULONGLONG {
+        D3DKMT_QUERYSTATISTICS q = {};
+        q.Type = 5; // D3DKMT_QUERYSTATISTICS_NODE
+        q.AdapterLuid = luid;
+        q.QueryNode.NodeId = nodeId;
 
-    for (DWORD i = 0; SetupDiEnumDeviceInterfaces(hDevInfo, NULL,
-        &GUID_DEVINTERFACE_DISPLAY_ADAPTER, i, &ifcData); i++)
-    {
-        // 3a. Benötigte Buffer-Größe abfragen
-        DWORD requiredSize = 0;
-        SetupDiGetDeviceInterfaceDetail(hDevInfo, &ifcData,
-            NULL, 0, &requiredSize, NULL);
+        if (NT_SUCCESS(pQuery(&q)))
+            return q.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
+        return 0;
+    };
 
-        // 3b. DevicePath in Buffer laden
-        SP_DEVICE_INTERFACE_DETAIL_DATA* detail =
-            (SP_DEVICE_INTERFACE_DETAIL_DATA*)malloc(requiredSize);
-        detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA);
+    // Sample 1
+    ULONGLONG totalPrev = 0;
+    for (ULONG i = 0; i < 8; i++)
+        totalPrev += sampleNode(i);
 
-        SetupDiGetDeviceInterfaceDetail(hDevInfo, &ifcData,
-            detail, requiredSize, NULL, NULL);
+    Sleep(1000);
 
-        // 4. DevicePath verwenden (z. B. an D3DKMTOpenAdapterFromDevicename)
-        wprintf(L"GPU: %s\n", detail->DevicePath);
+    // Sample 2
+    ULONGLONG totalNew = 0;
+    for (ULONG i = 0; i < 8; i++)
+        totalNew += sampleNode(i);
 
-        free(detail);
-    }
+    ULONGLONG delta = totalNew - totalPrev;
+    double elapsed = 10'000'000.0; // 1 second in 100ns ticks
+    float usage = (float)(delta / elapsed * 100.0f);
 
-    // 5. Handle freigeben
-    SetupDiDestroyDeviceInfoList(hDevInfo);
+    return (int)usage;
 }
 
 
