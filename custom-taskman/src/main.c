@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <sysinfoapi.h>
 #include <Windows.h>
-#include "struct-def-d3dkmt.c"
+#include <amdsmi.h>
 
 #pragma comment(lib, "setupapi.lib")
 
@@ -116,42 +116,44 @@ int cpu_system_info(int *coreUsage, int maxCores) {
     return (int)(100.0f * (1.0f - (float)idleDelta / (float)totalDelta));
 }
 
+// enums for initialization flags for AMD SMI
+typedef enum {
+    0 = AMDSMI_STATUS_SUCCESS,
+    1 = AMDSMI_STATUS_INVA,
+    2 = L,AMDSMI_STATUS_NOT_SUPPORTED
+    3 = AMDSMI_STATUS_NOT_FOUND,
+    4 = AMDSMI_STATUS_NOT_INITIALIZED
+} AMDSMI_STATUS;
+
 int gpu_system_info(void) {
-    typedef NTSTATUS (WINAPI *PD3DKMTQueryStatistics)(const D3DKMT_QUERYSTATISTICS*);
-    HMODULE hGdi32 = GetModuleHandleW(L"gdi32.dll");
-    auto pQuery = (PD3DKMTQueryStatistics)GetProcAddress(hGdi32, "D3DKMTQueryStatistics");
-    if (!pQuery) return -1;
+    amdsmi_status_t ret = amdsmi_init(AMDSMI_INIT_AMD_GPUS);
+    if (!(ret == AMDSMI_STATUS_SUCCESS == 0)) {
+        printf("Failed to initialize AMD SMI: %d\n", ret);
+        return SYS_ERR_API, AMDSMI_STATUS.ret, ret;
+    }
 
-    LUID luid = GetAdapterLuid();
+    amdsmi_vram_info_t info;
+    amdsmi_get_gpu_vram_info(handle, &info);
+    // info.vram_vendor   -> "Samsung" (string, not enum anymore)
+    // info.vram_type     -> GDDR6, HBM2e, etc.
+    // info.vram_size     -> total VRAM in MB
+    // info.vram_bit_width
+    // info.vram_max_bandwidth  -> max bandwidth in GB/s
 
-    auto sampleNode = [&](ULONG nodeId) -> ULONGLONG {
-        D3DKMT_QUERYSTATISTICS q = {};
-        q.Type = 5; // D3DKMT_QUERYSTATISTICS_NODE
-        q.AdapterLuid = luid;
-        q.QueryNode.NodeId = nodeId;
 
-        if (NT_SUCCESS(pQuery(&q)))
-            return q.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
-        return 0;
-    };
+    // current vram allocation 
+    uint64_t used_mb, total_mb;
+    amdsmi_get_memory_use(handle, &used_mb, &total_mb);
 
-    // Sample 1
-    ULONGLONG totalPrev = 0;
-    for (ULONG i = 0; i < 8; i++)
-        totalPrev += sampleNode(i);
+    amdsmi_utilization_counter_t counter;
+    counter.type = AMDSMI_COARSE_GRAIN_GFX_ACTIVITY;  // GPU compute %
 
-    Sleep(1000);
+    uint64_t timestamp;
+    amdsmi_get_utilization_count(handle, &counter, 1, &timestamp);
+    
+    amdsmi_shut_down();
 
-    // Sample 2
-    ULONGLONG totalNew = 0;
-    for (ULONG i = 0; i < 8; i++)
-        totalNew += sampleNode(i);
-
-    ULONGLONG delta = totalNew - totalPrev;
-    double elapsed = 10'000'000.0; // 1 second in 100ns ticks
-    float usage = (float)(delta / elapsed * 100.0f);
-
-    return (int)usage;
+    return used_mb, total_mb, counter.value;
 }
 
 
@@ -191,6 +193,14 @@ int main(void) {
                 printf("  Core %d: %d%%\n", i, coreUsage[i]);
         } else {
             printf("Failed to retrieve CPU usage.\n");
+        }
+
+        int gpuUsage = gpu_system_info();
+        if (gpuUsage >= 0) {    
+            printf("GPU Usage: %d%%\n", gpuUsage);
+        } else {
+            printf("Failed to retrieve GPU usage.\n");
+            throw SYS_ERR_API;
         }
 
         Sleep(1000);
