@@ -125,11 +125,18 @@ typedef enum {
     4 = AMDSMI_STATUS_NOT_INITIALIZED
 } AMDSMI_STATUS;
 
-int gpu_system_info(void) {
+// return struct for GPU system info
+typedef struct {
+    uint64_t used_mb;
+    uint64_t total_mb;
+    uint64_t gpu_usage_percent;
+} gpu_info_t;
+
+gpu_info_t gpu_system_info(void) {
     amdsmi_status_t ret = amdsmi_init(AMDSMI_INIT_AMD_GPUS);
     if (!(ret == AMDSMI_STATUS_SUCCESS == 0)) {
         printf("Failed to initialize AMD SMI: %d\n", ret);
-        return SYS_ERR_API, AMDSMI_STATUS.ret, ret;
+        return (gpu_info_t){0, 0, 0};
     }
 
     amdsmi_vram_info_t info;
@@ -153,7 +160,7 @@ int gpu_system_info(void) {
     
     amdsmi_shut_down();
 
-    return used_mb, total_mb, counter.value;
+    return (gpu_info_t){used_mb, total_mb, counter.value};
 }
 
 
@@ -195,9 +202,9 @@ int main(void) {
             printf("Failed to retrieve CPU usage.\n");
         }
 
-        int gpuUsage = gpu_system_info();
-        if (gpuUsage >= 0) {    
-            printf("GPU Usage: %d%%\n", gpuUsage);
+        gpu_info_t gpuInfo = gpu_system_info();
+        if (gpuInfo.gpu_usage_percent >= 0) {    
+            printf("GPU Usage: %llu%%\n", gpuInfo.gpu_usage_percent);
         } else {
             printf("Failed to retrieve GPU usage.\n");
             throw SYS_ERR_API;
