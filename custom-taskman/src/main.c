@@ -3,8 +3,8 @@
 #include <windows.h>
 #include <sysinfoapi.h>
 #include <Windows.h>
-#include "SDK/ADLXHelper/Windows/C/ADLXHelper.h"
-
+#include "SDK/ADLXHelper/Windows/C/ADLXHelper.h"   
+#include "SDK/Include/IPerformanceMonitoring.h"
 
 #pragma comment(lib, "setupapi.lib")
 
@@ -18,6 +18,13 @@ typedef enum {
     SYS_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
     SYS_ERR_INVALID_VALUE = 3
 } sys_err_t;
+
+typedef enum {
+    GPU_OK = 0,
+    GPU_ERR_API = 1,
+    GPU_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
+    GPU_ERR_INVALID_VALUE = 3
+} gpu_err_t;
 
 #define SystemProcessorPerformanceInformation 8
 
@@ -117,24 +124,59 @@ int cpu_system_info(int *coreUsage, int maxCores) {
     return (int)(100.0f * (1.0f - (float)idleDelta / (float)totalDelta));
 }
 
-// enums for initialization flags for AMD SMI
-typedef enum {
-    0 = AMDSMI_STATUS_SUCCESS,
-    1 = AMDSMI_STATUS_INVA,
-    2 = L,AMDSMI_STATUS_NOT_SUPPORTED
-    3 = AMDSMI_STATUS_NOT_FOUND,
-    4 = AMDSMI_STATUS_NOT_INITIALIZED
-} AMDSMI_STATUS;
-
 // return struct for GPU system info
 
+typedef struct {
+    adlx_int usage;      /* GPU-Auslastung in % */
+    adlx_int temp;       /* Temperatur in °C */
+    adlx_int clock;      /* Taktrate in MHz */
+    ADLX_RESULT status;  /* ADLX_OK bei Erfolg, sonst Fehlercode */
+} GPUInfo;
 
-int gpu_system_info(void) {
+GPUInfo gpu_system_info(void)
+{
+    GPUInfo info = { 0, 0, 0, ADLX_FAIL };
 
-}
+    ADLX_RESULT res = ADLXHelper_Initialize();
+    if (!ADLX_SUCCEEDED(res)) return info;
 
+    IADLXSystem* aldx_sys = ADLXHelper_GetSystemServices();
 
+    IADLXPerformanceMonitoringServices* perf = NULL;
+    res = aldx_sys->pVtbl->GetPerformanceMonitoringServices(aldx_sys, &perf);
+    if (!ADLX_SUCCEEDED(res)) return info;
 
+    IADLXGPUList* gpus = NULL;
+    res = aldx_sys->pVtbl->GetGPUs(aldx_sys, &gpus);
+    if (!ADLX_SUCCEEDED(res)) { perf->pVtbl->Release(perf); return info; }
+
+    IADLXGPU* oneGPU = NULL;
+    res = gpus->pVtbl->At_GPUList(gpus, gpus->pVtbl->Begin(gpus), &oneGPU);
+    if (!ADLX_SUCCEEDED(res)) { gpus->pVtbl->Release(gpus); perf->pVtbl->Release(perf); return info; }
+
+    IADLXGPUMetrics* metrics = NULL;
+    res = perf->pVtbl->GetCurrentGPUMetrics(perf, oneGPU, &metrics);
+    if (!ADLX_SUCCEEDED(res)) {
+        oneGPU->pVtbl->Release(oneGPU);
+        gpus->pVtbl->Release(gpus);
+        perf->pVtbl->Release(perf);
+        return info;
+    }
+
+    /* Werte in Struct */
+    metrics->pVtbl->GPUUsage(metrics, &info.usage);
+    metrics->pVtbl->GPUTemperature(metrics, &info.temp);
+    metrics->pVtbl->GPUClockSpeed(metrics, &info.clock);
+    info.status = ADLX_OK;
+
+    /* Release */
+    metrics->pVtbl->Release(metrics);
+    oneGPU->pVtbl->Release(oneGPU);
+    gpus->pVtbl->Release(gpus);
+    perf->pVtbl->Release(perf);
+
+    return info;
+}   
 
 int main(void) {
     init_nt();
@@ -171,14 +213,14 @@ int main(void) {
         } else {
             printf("Failed to retrieve CPU usage.\n");
         }
-
-        gpu_info_t gpuInfo = gpu_system_info();
-        if (gpuInfo.gpu_usage_percent >= 0) {    
-            printf("GPU Usage: %llu%%\n", gpuInfo.gpu_usage_percent);
+        
+        GPUInfo gpuInfo = gpu_system_info();
+        if (gpuInfo.status == ADLX_OK) {    
+            printf("GPU Usage: %d%%\n", gpuInfo.usage);
         } else {
-            printf("Failed to retrieve GPU usage.\n");
-            throw SYS_ERR_API;
+            fprintf(stderr, "Failed to retrieve GPU usage.\n");
         }
+        
 
         Sleep(1000);
     }
