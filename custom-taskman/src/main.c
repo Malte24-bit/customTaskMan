@@ -3,7 +3,8 @@
 #include <windows.h>
 #include <sysinfoapi.h>
 #include <Windows.h>
-#include <amdsmi.h>
+#include "SDK/ADLXHelper/Windows/C/ADLXHelper.h"
+
 
 #pragma comment(lib, "setupapi.lib")
 
@@ -126,41 +127,10 @@ typedef enum {
 } AMDSMI_STATUS;
 
 // return struct for GPU system info
-typedef struct {
-    uint64_t used_mb;
-    uint64_t total_mb;
-    uint64_t gpu_usage_percent;
-} gpu_info_t;
-
-gpu_info_t gpu_system_info(void) {
-    amdsmi_status_t ret = amdsmi_init(AMDSMI_INIT_AMD_GPUS);
-    if (!(ret == AMDSMI_STATUS_SUCCESS == 0)) {
-        printf("Failed to initialize AMD SMI: %d\n", ret);
-        return (gpu_info_t){0, 0, 0};
-    }
-
-    amdsmi_vram_info_t info;
-    amdsmi_get_gpu_vram_info(handle, &info);
-    // info.vram_vendor   -> "Samsung" (string, not enum anymore)
-    // info.vram_type     -> GDDR6, HBM2e, etc.
-    // info.vram_size     -> total VRAM in MB
-    // info.vram_bit_width
-    // info.vram_max_bandwidth  -> max bandwidth in GB/s
 
 
-    // current vram allocation 
-    uint64_t used_mb, total_mb;
-    amdsmi_get_memory_use(handle, &used_mb, &total_mb);
+int gpu_system_info(void) {
 
-    amdsmi_utilization_counter_t counter;
-    counter.type = AMDSMI_COARSE_GRAIN_GFX_ACTIVITY;  // GPU compute %
-
-    uint64_t timestamp;
-    amdsmi_get_utilization_count(handle, &counter, 1, &timestamp);
-    
-    amdsmi_shut_down();
-
-    return (gpu_info_t){used_mb, total_mb, counter.value};
 }
 
 
