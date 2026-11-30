@@ -3,8 +3,8 @@
 #include <windows.h>
 #include <sysinfoapi.h>
 #include <Windows.h>
-#include "SDK/ADLXHelper/Windows/C/ADLXHelper.h"   
-#include "SDK/Include/IPerformanceMonitoring.h"
+#include "ADLXHelper.h"
+#include "IPerformanceMonitoring.h"
 
 #pragma comment(lib, "setupapi.lib")
 
@@ -118,8 +118,9 @@ int cpu_system_info(int *coreUsage, int maxCores) {
     prevTotal = totalTime;
     prevIdle  = idleTime;
 
-    if (totalDelta == 0)
+    if (totalDelta == 0){
         return SYS_OK;
+    }
 
     return (int)(100.0f * (1.0f - (float)idleDelta / (float)totalDelta));
 }
