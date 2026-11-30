@@ -1,10 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <windows.h>
 #include <sysinfoapi.h>
 #include <Windows.h>
-#include "ADLXHelper.h"
-#include "IPerformanceMonitoring.h"
+#include <winternl.h>
+#include "../../ADLX/SDK/ADLXHelper/Windows/C/ADLXHelper.h"
+#include "../../ADLX/SDK/Include/IPerformanceMonitoring.h"
 
 #pragma comment(lib, "setupapi.lib")
 
@@ -28,16 +30,7 @@ typedef enum {
 
 #define SystemProcessorPerformanceInformation 8
 
-typedef struct _SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION {
-    LARGE_INTEGER IdleTime;
-    LARGE_INTEGER KernelTime;
-    LARGE_INTEGER UserTime;
-    LARGE_INTEGER DpcTime;
-    LARGE_INTEGER InterruptTime;
-    ULONG         InterruptCount;
-} SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION;
-
-typedef NTSTATUS (NTAPI *PFN_NtQuerySystemInformation)(
+typedef NTSTATUS (*PFN_NtQuerySystemInformation)(
     ULONG SystemInformationClass,
     PVOID SystemInformation,
     ULONG SystemInformationLength,
@@ -128,8 +121,8 @@ int cpu_system_info(int *coreUsage, int maxCores) {
 // return struct for GPU system info
 
 typedef struct {
-    adlx_int usage;      /* GPU-Auslastung in % */
-    adlx_int temp;       /* Temperatur in °C */
+    adlx_double usage;      /* GPU-Auslastung in % */
+    adlx_double temp;       /* Temperatur in °C */
     adlx_int clock;      /* Taktrate in MHz */
     ADLX_RESULT status;  /* ADLX_OK bei Erfolg, sonst Fehlercode */
 } GPUInfo;
@@ -179,6 +172,22 @@ GPUInfo gpu_system_info(void)
     return info;
 }   
 
+#define MAX_CORES 64
+
+#pragma pack(push, 1)
+typedef struct {
+    double gpuUsage;
+    double gpuTemp;
+    int32_t gpuClock;
+    int32_t gpuStatus;
+    uint64_t totalPhys;
+    uint64_t availPhys;
+    int32_t cpuOverall;
+    int32_t coreCount;
+    int32_t coreUsage[MAX_CORES];
+} SystemInfoRecord;
+#pragma pack(pop)
+
 int main(void) {
     init_nt();
     if (!pNtQuerySystemInformation) {
@@ -189,44 +198,53 @@ int main(void) {
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     int nCores = (int)si.dwNumberOfProcessors;
+    if (nCores > MAX_CORES)
+        nCores = MAX_CORES;
 
     int *coreUsage = malloc(sizeof(int) * nCores);
     if (!coreUsage)
         return SYS_ERR_API;
 
-    while ( 0 < 1) {
+    FILE *file = fopen("system_info.bin", "wb");
+        if (file == NULL) {
+    fprintf(stderr, "Error opening file for writing.\n");
+    free(coreUsage);
+    return SYS_ERR_API;
+}
+
+    while (1) {
         MEMORYSTATUSEX mem = ram_system_info();
+        GPUInfo gpu = gpu_system_info();
+        SystemInfoRecord record = {0};
 
-        printf("Total Physical Memory: %llu GB\n", mem.ullTotalPhys / GB);
-        printf("Available Physical Memory: %llu GB\n", mem.ullAvailPhys / GB);
-        printf("Total Page File: %llu GB\n", mem.ullTotalPageFile / GB);
-        printf("Available Page File: %llu GB\n", mem.ullAvailPageFile / GB);
-        printf("Total Virtual Memory: %llu GB\n", mem.ullTotalVirtual / GB);
-        printf("Available Virtual Memory: %llu GB\n", mem.ullAvailVirtual / GB);
-        printf("Available Extended Virtual Memory: %llu GB\n", mem.ullAvailExtendedVirtual / GB);
-
-        int overall = cpu_system_info(coreUsage, nCores);
-
-        if (overall >= 0) {
-            printf("CPU Usage (overall): %d%%\n", overall);
-            for (int i = 0; i < nCores; i++)
-                printf("  Core %d: %d%%\n", i, coreUsage[i]);
-        } else {
-            printf("Failed to retrieve CPU usage.\n");
+        record.gpuStatus = (int32_t)gpu.status;
+        if (gpu.status == ADLX_OK) {
+            record.gpuUsage = gpu.usage;
+            record.gpuTemp = gpu.temp;
+            record.gpuClock = gpu.clock;
         }
-        
-        GPUInfo gpuInfo = gpu_system_info();
-        if (gpuInfo.status == ADLX_OK) {    
-            printf("GPU Usage: %d%%\n", gpuInfo.usage);
-        } else {
-            fprintf(stderr, "Failed to retrieve GPU usage.\n");
+        record.totalPhys = mem.ullTotalPhys;
+        record.availPhys = mem.ullAvailPhys;
+        record.cpuOverall = cpu_system_info(coreUsage, nCores);
+        record.coreCount = nCores;
+        for (int i = 0; i < nCores; i++)
+            record.coreUsage[i] = coreUsage[i];
+
+        if (fwrite(&record, sizeof(record), 1, file) != 1) {
+            fprintf(stderr, "Error writing system information.\n");
+            fclose(file);
+            free(coreUsage);
+            return SYS_ERR_API;
         }
-        
+        if (fflush(file) != 0) {
+            fprintf(stderr, "Error flushing system information.\n");
+            fclose(file);
+            free(coreUsage);
+            return SYS_ERR_API;
+        }
 
         Sleep(1000);
     }
-
-    // free(coreUsage); und return 0;  <- unerreichbar (while(true)), egal
-    free(coreUsage);
-    return 0;
-}   
+}
+    
+ 
