@@ -1,0 +1,22 @@
+{
+    "configurations": [
+        {
+            "name": "Win32",
+            "compilerPath": "cl.exe",
+            "intelliSenseMode": "windows-msvc-x64",
+            "includePath": [
+                "${workspaceFolder}",
+                "${workspaceFolder}/ADLX",
+                "${workspaceFolder}/ADLX/SDK/Include",
+                "${workspaceFolder}/ADLX/SDK/ADLXHelper/Windows/C",
+                "${workspaceFolder}/ADLX/SDK/Platform/Windows"
+            ],
+            "defines": [
+                "_WIN32",
+                "_WIN32_WINNT=0x0601",
+                "WIN32_LEAN_AND_MEAN"
+            ]
+        }
+    ],
+    "version": 4
+}

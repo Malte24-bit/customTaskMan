@@ -1,0 +1,17 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run custom-taskman",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/custom-taskman/build/Debug/myapp.exe",
+            "args": [],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}/custom-taskman",
+            "environment": [],
+            "console": "externalTerminal",
+            "preLaunchTask": "CMake: build custom-taskman"
+        }
+    ]
+}

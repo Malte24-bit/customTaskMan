@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\maosw\OneDrive\Dokumente\Programmieren\Taskmanager-Projekt\custom-taskman\src\main.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\maosw\OneDrive\Dokumente\Programmieren\Taskmanager-Projekt\ADLX\SDK\ADLXHelper\Windows\C\ADLXHelper.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\maosw\OneDrive\Dokumente\Programmieren\Taskmanager-Projekt\ADLX\SDK\Platform\Windows\WinAPIs.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\maosw\OneDrive\Dokumente\Programmieren\Taskmanager-Projekt\custom-taskman\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{F70B45E4-6B53-38DC-BBC6-F3DFC03BADCB}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

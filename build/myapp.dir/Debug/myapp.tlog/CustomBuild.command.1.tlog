@@ -1,0 +1,10 @@
+^C:\USERS\MAOSW\ONEDRIVE\DOKUMENTE\PROGRAMMIEREN\TASKMANAGER-PROJEKT\CUSTOM-TASKMAN\CMAKELISTS.TXT
+setlocal
+C:\Users\maosw\AppData\Local\Microsoft\WinGet\Packages\Kitware.CMake_Microsoft.Winget.Source_8wekyb3d8bbwe\cmake-4.4.4-windows-x86_64\bin\cmake.exe -SC:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/custom-taskman -BC:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/build --check-stamp-file C:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/build/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

@@ -1,0 +1,3 @@
+C:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/build/CMakeFiles/myapp.dir
+C:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/build/CMakeFiles/ZERO_CHECK.dir
