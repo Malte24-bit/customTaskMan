@@ -58,23 +58,6 @@ sys_err_t system_cpu_info(float* outPct) {
     *outPct = 1.0f - (float)idleDelta / (float)totalDelta;
     return SYS_OK;
 }
-/*
-#todo 
-
-NtQuerySystemInformation ich bin zu dumm zu verstehen was das ist und wie 
-ich hab keine ahnung was es zurück gibt oder was auch immer es macht diese scheiße 
-ich hab auch keine ahnung wie man die cpu cycles damit tracked 
-ich hab keine ahnung 
-irgend was mit 100ns latens für cpu util. track time für 'delta'DIFF __>ÖGMFSAOPIUh
-*/
-float system_cycle_info()   {
-    // NtQuerySystemInformation
-    //SystemProcessorPerformanceInformation 
-    //NtQuerySystemInformationEx FROM ntdll.dll
-    //
-    
-}
-
 
 int main(void) {
     system_ram_info();
