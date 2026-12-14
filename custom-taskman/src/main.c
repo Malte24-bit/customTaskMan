@@ -119,7 +119,6 @@ int cpu_system_info(int *coreUsage, int maxCores) {
 }
 
 // return struct for GPU system info
-
 typedef struct {
     adlx_double usage;      /* GPU-Auslastung in % */
     adlx_double temp;       /* Temperatur in °C */

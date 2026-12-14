@@ -3,14 +3,17 @@ import os
 import time
 import sys
 
-RECORD_FORMAT = '<ddiiQQii64i'  # little-endian, packed (no padding)
-RECORD_SIZE = struct.calcsize(RECORD_FORMAT)  # should be 304
+import matplotlib.pyplot as plt
+import numpy as np
+
+RECORD_FORMAT = '<ddiiQQii64i'
+RECORD_SIZE = struct.calcsize(RECORD_FORMAT)
 
 def read_record(data: bytes):
     (gpu_usage, gpu_temp, gpu_clock, gpu_status,
      total_phys, avail_phys, cpu_overall, core_count,
      *core_usage) = struct.unpack(RECORD_FORMAT, data)
-    core_usage = core_usage[:core_count]  # only actual cores
+    core_usage = core_usage[:core_count]
     return {
         'gpu_usage': gpu_usage,
         'gpu_temp': gpu_temp,
@@ -34,6 +37,17 @@ def print_record(r: dict):
     print(f"  RAM:   {phys_used/1e9:.1f} / {r['total_phys']/1e9:.1f} GB  "
           f"({100*(1 - r['avail_phys']/r['total_phys']):.1f}%)")
 
+# --- plot setup (once) ---
+plt.ion()  # interactive mode
+fig, ax = plt.subplots()
+ax.set_title('GPU Usage')
+ax.set_xlabel('Zeit (s)')
+ax.set_ylabel('GPU %')
+ax.set_ylim(0, 100)
+
+xdata, ydata = [], []
+line, = ax.plot([], [], 'b-', linewidth=1)
+
 def main():
     filename = sys.argv[1] if len(sys.argv) > 1 else 'system_info.bin'
 
@@ -48,15 +62,31 @@ def main():
         while True:
             data = f.read(RECORD_SIZE)
             if len(data) < RECORD_SIZE:
-                # Datei noch in Schreibverarbeitung – kurz warten
                 time.sleep(0.1)
                 continue
+
             r = read_record(data)
             print_record(r)
-            time.sleep(1)  # Takt: 1 Sekunde (entspricht Sleep(1000) im C-Code)
+
+            # --- update plot ---
+            xdata.append(len(xdata))          # x = record index
+            ydata.append(r['gpu_usage'])      # y = GPU %
+            line.set_data(xdata, ydata)
+
+            # sliding window: show last 60 points
+            if len(xdata) > 60:
+                ax.set_xlim(xdata[-60], xdata[-1])
+            else:
+                ax.set_xlim(0, max(10, len(xdata)))
+
+            fig.canvas.draw()
+            fig.canvas.flush_events()
+
+            time.sleep(1)
 
 if __name__ == '__main__':
     try:
         main()
     except KeyboardInterrupt:
-        print("\nBeendet.")   
+        print("\nBeendet.")
+        plt.ioff()   
