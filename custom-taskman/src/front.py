@@ -39,14 +39,21 @@ def print_record(r: dict):
 
 # --- plot setup (once) ---
 plt.ion()  # interactive mode
-fig, ax = plt.subplots()
-ax.set_title('GPU Usage')
-ax.set_xlabel('Zeit (s)')
-ax.set_ylabel('GPU %')
-ax.set_ylim(0, 100)
+fig, ax = plt.subplots(2, 1)
+ax[0].set_title('GPU Usage')
+ax[0].set_xlabel('Zeit (s)')
+ax[0].set_ylabel('GPU %')
+ax[0].set_ylim(0, 100)
 
-xdata, ydata = [], []
-line, = ax.plot([], [], 'b-', linewidth=1)
+ax[1].set_title('CPU Usage')
+ax[1].set_xlabel('Zeit (s)')
+ax[1].set_ylabel('CPU %')
+ax[1].set_ylim(0, 100)
+
+xdata_gpu_usage, ydata_gpu_usage = [], []
+xdata_cpu_usage, ydata_cpu_usage = [], []
+line_gpu_usage, = ax[0].plot([], [], 'b-', linewidth=1)
+line_cpu_usage, = ax[1].plot([], [], 'r-', linewidth=1)
 
 def main():
     filename = sys.argv[1] if len(sys.argv) > 1 else 'system_info.bin'
@@ -69,15 +76,23 @@ def main():
             print_record(r)
 
             # --- update plot ---
-            xdata.append(len(xdata))          # x = record index
-            ydata.append(r['gpu_usage'])      # y = GPU %
-            line.set_data(xdata, ydata)
+            xdata_gpu_usage.append(len(xdata_gpu_usage))          # x = record index
+            ydata_gpu_usage.append(r['gpu_usage'])      # y = GPU %
+            line_gpu_usage.set_data(xdata_gpu_usage, ydata_gpu_usage)
+
+            xdata_cpu_usage.append(len(xdata_cpu_usage))          # x = record index
+            ydata_cpu_usage.append(r['cpu_overall'])    # y = CPU %
+            line_cpu_usage.set_data(xdata_cpu_usage, ydata_cpu_usage)
+
+
 
             # sliding window: show last 60 points
-            if len(xdata) > 60:
-                ax.set_xlim(xdata[-60], xdata[-1])
+            if len(xdata_gpu_usage) > 60:
+                ax[0].set_xlim(xdata_gpu_usage[-60], xdata_gpu_usage[-1])
+                ax[1].set_xlim(xdata_cpu_usage[-60], xdata_cpu_usage[-1])
             else:
-                ax.set_xlim(0, max(10, len(xdata)))
+                ax[0].set_xlim(0, max(10, len(xdata_gpu_usage)))
+                ax[1].set_xlim(0, max(10, len(xdata_cpu_usage)))
 
             fig.canvas.draw()
             fig.canvas.flush_events()
