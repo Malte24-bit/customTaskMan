@@ -242,7 +242,7 @@ int main(void) {
             return SYS_ERR_API;
         }
 
-        Sleep(1000);
+        Sleep(100);
     }
 }
     

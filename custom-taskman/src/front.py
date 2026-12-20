@@ -46,7 +46,7 @@ ax[0].set_ylabel('GPU %')
 ax[0].set_ylim(0, 100)
 
 ax[1].set_title('CPU Usage')
-ax[1].set_xlabel('Zeit (s)')
+ax[1].set_xlabel('Einträge (alle 0.1s)')
 ax[1].set_ylabel('CPU %')
 ax[1].set_ylim(0, 100)
 
@@ -69,7 +69,6 @@ def main():
         while True:
             data = f.read(RECORD_SIZE)
             if len(data) < RECORD_SIZE:
-                time.sleep(0.1)
                 continue
 
             r = read_record(data)
@@ -97,11 +96,11 @@ def main():
             fig.canvas.draw()
             fig.canvas.flush_events()
 
-            time.sleep(1)
+            time.sleep(0.1)
 
 if __name__ == '__main__':
     try:
         main()
     except KeyboardInterrupt:
-        print("\nBeendet.")
+        print("\nBeendet.")  
         plt.ioff()   
