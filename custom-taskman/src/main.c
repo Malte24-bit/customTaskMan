@@ -5,6 +5,7 @@
 #include <sysinfoapi.h>
 #include <Windows.h>
 #include <winternl.h>
+#include <stdint.h>
 #include "../../ADLX/SDK/ADLXHelper/Windows/C/ADLXHelper.h"
 #include "../../ADLX/SDK/Include/IPerformanceMonitoring.h"
 
@@ -12,6 +13,7 @@
 
 #define MB (1024 * 1024)
 #define GB (1024 * 1024 * 1024)
+#define MAX_CORES 64
 #define STATUS_SUCCESS ((NTSTATUS)0)
 
 typedef enum {
@@ -74,7 +76,7 @@ int cpu_system_info(int *coreUsage, int maxCores) {
         return SYS_ERR_API;
     }
 
-    static ULONGLONG prevCoreTotal[64] = {0}, prevCoreIdle[64] = {0};
+    static ULONGLONG prevCoreTotal[MAX_CORES] = {0}, prevCoreIdle[MAX_CORES] = {0};
 
     ULONGLONG totalTime = 0, idleTime = 0;
     for (int i = 0; i < nCores; i++) {
@@ -171,8 +173,6 @@ GPUInfo gpu_system_info(void)
     return info;
 }   
 
-#define MAX_CORES 64
-
 #pragma pack(push, 1)
 typedef struct {
     double gpuUsage;
@@ -184,8 +184,34 @@ typedef struct {
     int32_t cpuOverall;
     int32_t coreCount;
     int32_t coreUsage[MAX_CORES];
+    uint64_t timestamp;  /* Zeitstempel in Millisekunden seit Epoch */
 } SystemInfoRecord;
 #pragma pack(pop)
+
+static LARGE_INTEGER g_qpc_freq;
+
+void time_init(void) {
+    QueryPerformanceFrequency(&g_qpc_freq);
+}
+
+uint64_t elapsed_us(LARGE_INTEGER start) {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (g_qpc_freq.QuadPart == 0)
+        return 0;
+    return (uint64_t)(((now.QuadPart - start.QuadPart) * 1000000ULL) / g_qpc_freq.QuadPart);
+}
+
+static uint64_t timestamp_ms(void) {
+    FILETIME fileTime;
+    ULARGE_INTEGER fileTimeValue;
+
+    GetSystemTimeAsFileTime(&fileTime);
+    fileTimeValue.LowPart = fileTime.dwLowDateTime;
+    fileTimeValue.HighPart = fileTime.dwHighDateTime;
+
+    return (fileTimeValue.QuadPart / 10000ULL) - 11644473600000ULL;
+}
 
 int main(void) {
     init_nt();
@@ -205,16 +231,22 @@ int main(void) {
         return SYS_ERR_API;
 
     FILE *file = fopen("system_info.bin", "wb");
-        if (file == NULL) {
-    fprintf(stderr, "Error opening file for writing.\n");
-    free(coreUsage);
-    return SYS_ERR_API;
-}
+    if (file == NULL) {
+        fprintf(stderr, "Error opening file for writing.\n");
+        free(coreUsage);
+        return SYS_ERR_API;
+    }
+
+    time_init();
 
     while (1) {
         MEMORYSTATUSEX mem = ram_system_info();
         GPUInfo gpu = gpu_system_info();
         SystemInfoRecord record = {0};
+
+        if (timestamp_ms()) {
+            record.timestamp = (uint64_t)timestamp_ms();
+        }
 
         record.gpuStatus = (int32_t)gpu.status;
         if (gpu.status == ADLX_OK) {
@@ -226,6 +258,7 @@ int main(void) {
         record.availPhys = mem.ullAvailPhys;
         record.cpuOverall = cpu_system_info(coreUsage, nCores);
         record.coreCount = nCores;
+        record.timestamp = timestamp_ms();
         for (int i = 0; i < nCores; i++)
             record.coreUsage[i] = coreUsage[i];
 
@@ -245,5 +278,5 @@ int main(void) {
         Sleep(100);
     }
 }
-    
+
  
