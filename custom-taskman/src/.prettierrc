@@ -1,4 +1,15 @@
 {
+  "printWidth": 100,
   "tabWidth": 2,
-  "useTabs": true
-}
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "proseWrap": "always",
+  "overrides": [
+    { "files": ["*.md"], "options": { "tabWidth": 4 } },
+    { "files": ["*.test.js"], "options": { "semi": true } }
+  ]
+}   
