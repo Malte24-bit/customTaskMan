@@ -18,17 +18,31 @@
 
 typedef enum {
     SYS_OK          = 0,
-    SYS_ERR_API     = 1,
+    SYS_ERR_UNKNOWN_API     = 1,
     SYS_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
     SYS_ERR_INVALID_VALUE = 3
 } sys_err_t;
 
 typedef enum {
     GPU_OK = 0,
-    GPU_ERR_API = 1,
+    GPU_ERR_UNDEFINED_API = 1,
     GPU_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
     GPU_ERR_INVALID_VALUE = 3
 } gpu_err_t;
+
+typedef enum {
+    CPU_OK = 0,
+    CPU_ERR_UNDEFINED_API = 1,
+    CPU_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
+    CPU_ERR_INVALID_VALUE = 3
+} cpu_sys_err_t;
+
+typedef enum{
+    RAM_OK = 0,
+    RAM_ERR_UNDEFINED_API = 1,
+    RAM_ERR_FAILED_RETRIEVAL_OF_DATA = 2,
+    RAM_ERR_INVALID_VALUE = 3
+} ram_sys_err_t;
 
 #define SystemProcessorPerformanceInformation 8
 
@@ -52,7 +66,7 @@ MEMORYSTATUSEX ram_system_info(void) {
 
     if (!GlobalMemoryStatusEx(&memInfo)) {
         printf("GlobalMemoryStatusEx failed: %lu\n", GetLastError());
-        exit(SYS_ERR_API);
+        exit(RAM_ERR_FAILED_RETRIEVAL_OF_DATA);
     }
     return memInfo;
 }
@@ -67,13 +81,13 @@ int cpu_system_info(int *coreUsage, int maxCores) {
     SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION *spi =
         malloc(sizeof(*spi) * nCores);
     if (!spi)
-        return SYS_ERR_API;
+        return CPU_ERR_FAILED_RETRIEVAL_OF_DATA;
 
     NTSTATUS st = pNtQuerySystemInformation(SystemProcessorPerformanceInformation,
                                   spi, sizeof(*spi) * nCores, NULL);
     if (st != STATUS_SUCCESS) {
         free(spi);
-        return SYS_ERR_API;
+        return CPU_ERR_FAILED_RETRIEVAL_OF_DATA;
     }
 
     static ULONGLONG prevCoreTotal[MAX_CORES] = {0}, prevCoreIdle[MAX_CORES] = {0};
@@ -217,7 +231,7 @@ int main(void) {
     init_nt();
     if (!pNtQuerySystemInformation) {
         printf("Failed to resolve NtQuerySystemInformation\n");
-        return SYS_ERR_API;
+        return CPU_ERR_UNDEFINED_API;
     }
 
     SYSTEM_INFO si;
@@ -228,13 +242,13 @@ int main(void) {
 
     int *coreUsage = malloc(sizeof(int) * nCores);
     if (!coreUsage)
-        return SYS_ERR_API;
+        return CPU_ERR_FAILED_RETRIEVAL_OF_DATA;
 
     FILE *file = fopen("system_info.bin", "wb");
     if (file == NULL) {
         fprintf(stderr, "Error opening file for writing.\n");
         free(coreUsage);
-        return SYS_ERR_API;
+        return RAM_ERR_FAILED_RETRIEVAL_OF_DATA;
     }
 
     time_init();
@@ -266,13 +280,13 @@ int main(void) {
             fprintf(stderr, "Error writing system information.\n");
             fclose(file);
             free(coreUsage);
-            return SYS_ERR_API;
+            return RAM_ERR_FAILED_RETRIEVAL_OF_DATA;
         }
         if (fflush(file) != 0) {
             fprintf(stderr, "Error flushing system information.\n");
             fclose(file);
             free(coreUsage);
-            return SYS_ERR_API;
+            return RAM_ERR_FAILED_RETRIEVAL_OF_DATA;
         }
 
         Sleep(100);

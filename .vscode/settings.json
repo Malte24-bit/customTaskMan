@@ -1,5 +1,7 @@
 {
     "cmake.sourceDirectory": "C:/Users/maosw/OneDrive/Dokumente/Programmieren/Taskmanager-Projekt/custom-taskman",
     "cmake.autoDetectSourceDirectory": false,
-    "python-envs.defaultEnvManager": "ms-python.python:system"
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe"
+
 }
