@@ -153,5 +153,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("\nBeendet.")
-        plt.ioff()
-        plt.close()
+        plt.close('all')

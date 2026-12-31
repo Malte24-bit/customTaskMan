@@ -6,6 +6,7 @@
 #include <Windows.h>
 #include <winternl.h>
 #include <stdint.h>
+#include <time.h>
 #include "../../ADLX/SDK/ADLXHelper/Windows/C/ADLXHelper.h"
 #include "../../ADLX/SDK/Include/IPerformanceMonitoring.h"
 #include "../../ADLX/SDK/Include/IPerformanceMonitoring1.h"
@@ -243,7 +244,6 @@ typedef struct {
     int32_t coreUsage[MAX_CORES];
     uint64_t timestamp;  /* Zeitstempel in Millisekunden seit Epoch */
 } SystemInfoRecord;
-#pragma pack(pop)
 
 static LARGE_INTEGER g_qpc_freq;
 
@@ -339,6 +339,7 @@ int main(void) {
 
         Sleep(100);
     }
+    #pragma endregion main loop
 
     /* Aufräumen – in umgekehrter Reihenfolge */
     gpus->pVtbl->Release(gpus);
@@ -347,7 +348,7 @@ int main(void) {
 
     fclose(file);
     free(coreUsage);
-    return 0;
+    return SYS_OK;
 }   
 
  
